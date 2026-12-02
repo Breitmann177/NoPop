@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="README.de.md">Deutsch</a>
+  <b>English</b> | <a href="README.de.md">Deutsch</a>
 </p>
 
 <p align="center">
@@ -49,7 +49,7 @@ When nothing has played for that long, NoPop lets the speakers sleep again and w
 - **Tray icon** lights up in your chosen color while the speakers are kept awake
 - **Light on resources**: one process, ~25–45 MB RAM, ~0 % CPU while waiting
 - **Private**: no internet connection, no tracking, no account. It only reads the volume level of your speaker.
-- English and German (follows your Windows language)
+- **English and German**: follows your system language, or choose *Automatic*, *Deutsch* or *English* in the settings
 
 ## Install
 
@@ -77,6 +77,18 @@ It installs for your user only (no root), adds NoPop to your app menu and starts
 `pactl` are missing, it offers to install them. Works with PipeWire and PulseAudio. There is no tray icon on
 Linux: closing the window keeps NoPop running, open it again from the app menu.
 
+## Language
+
+Open the settings (⚙) and click the value next to **Language / Sprache** to switch between **Automatic**, **Deutsch** and **English**. The window reopens with the new texts right away, and the tray menu follows immediately. The choice is saved and kept after a restart; *Automatic* returns to the system language.
+
+- **Automatic** uses the Windows display language, or on Linux the effective locale (`LC_ALL`, `LC_MESSAGES`, `LANG`, and a `LANGUAGE` list). German for `de`, `de_DE`, `de_AT`, `de_CH` …, English for everything else – including unknown, unsupported or missing locales.
+- The environment variable `NOPOP_LANG=de` or `NOPOP_LANG=en` still works and applies when the setting is *Automatic*.
+- The language only changes texts. Detection, the keep-awake tone and the settings stay exactly the same.
+
+## Settings
+
+Settings are stored in `%APPDATA%\NoPop\einstellungen.json` (Windows) or `~/.config/NoPop/einstellungen.json` (Linux): on/off, minutes, color, language. Invalid values (for example from hand-editing) are corrected when NoPop starts; an unreadable file is kept as `einstellungen.json.defekt` instead of being overwritten.
+
 ## Uninstall
 
 **Settings → Apps → Installed apps → NoPop → Uninstall.** This removes the program, its autostart entry,
@@ -102,11 +114,12 @@ Requires Windows 10/11 and Python 3.12 (64-bit) from python.org.
 ```
 python nopop.py                 # run directly (uses only the standard library)
 python packaging/build.py       # build dist/NoPop-<version>-windows-x64.zip
-iscc /DVersion=x.y.z packaging
-opop.iss   # build dist/NoPop-Setup.exe (Inno Setup 6)
+iscc /DVersion=x.y.z packaging\nopop.iss   # build dist/NoPop-Setup.exe (Inno Setup 6)
 ```
 
-`logo.py` regenerates the icons (needs Pillow). The `tests/` folder contains small manual checks.
+`logo.py` regenerates the icons (needs Pillow).
+
+Tests: `python3 tests/sprache_test.py` checks the language detection, the manual choice and its persistence, that every text has a German and an English version with the same placeholders, and the repair of invalid settings (runs on any system, no sound). `tests/linux_test.py` checks sound detection and the keep-awake stream with PipeWire/PulseAudio; both run in GitHub Actions for every release. The other files in `tests/` are manual checks for Windows.
 
 | File | Purpose |
 |---|---|
@@ -115,7 +128,7 @@ opop.iss   # build dist/NoPop-Setup.exe (Inno Setup 6)
 | `kern_win.py` / `kern_linux.py` | sound detection and playback (Windows COM / PipeWire-PulseAudio) |
 | `system_linux.py` | Linux autostart and single instance |
 | `tray.py` | tray icon via the Windows API |
-| `texte.py` | German / English texts |
+| `texte.py` | language choice and detection; texts are written as `t("Deutsch", "English")` pairs |
 | `packaging/` | build script, Setup (Inno Setup), ZIP installer |
 
 Releases are built by GitHub Actions: bump `VERSION`, push a tag `vX.Y.Z`.

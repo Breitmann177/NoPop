@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="README.md">English</a>
+  <a href="README.md">English</a> | <b>Deutsch</b>
 </p>
 
 <p align="center">
@@ -49,7 +49,7 @@ Kommt so lange kein Ton, dürfen die Lautsprecher wieder schlafen, und NoPop war
 - **Tray-Symbol** leuchtet in deiner Farbe, solange die Lautsprecher wach gehalten werden
 - **Sparsam**: ein Prozess, ca. 25–45 MB RAM, ~0 % CPU beim Warten
 - **Privat**: keine Internetverbindung, kein Tracking, kein Konto. Gelesen wird nur der Pegel deines Lautsprechers.
-- Deutsch und Englisch (richtet sich nach der Windows-Sprache)
+- **Deutsch und Englisch**: richtet sich nach der Systemsprache, oder in den Einstellungen *Automatisch*, *Deutsch* oder *English* wählen
 
 ## Installieren
 
@@ -77,6 +77,18 @@ Installiert nur für deinen Benutzer (ohne root), legt NoPop ins App-Menü und s
 oder `pactl`, bietet es an, sie zu installieren. Läuft mit PipeWire und PulseAudio. Unter Linux gibt es kein
 Tray-Symbol: Fenster schließen = NoPop läuft weiter, wieder öffnen über das App-Menü.
 
+## Sprache
+
+Einstellungen öffnen (⚙) und auf den Wert neben **Sprache / Language** klicken, um zwischen **Automatisch**, **Deutsch** und **English** zu wechseln. Das Fenster öffnet sich sofort mit den neuen Texten, das Tray-Menü folgt direkt. Die Wahl wird gespeichert und bleibt nach einem Neustart erhalten; *Automatisch* kehrt zur Systemsprache zurück.
+
+- **Automatisch** nutzt die Anzeigesprache von Windows bzw. unter Linux die wirksame Locale (`LC_ALL`, `LC_MESSAGES`, `LANG` und eine `LANGUAGE`-Liste). Deutsch für `de`, `de_DE`, `de_AT`, `de_CH` …, Englisch für alles andere – auch bei unbekannter, nicht unterstützter oder fehlender Locale.
+- Die Umgebungsvariable `NOPOP_LANG=de` bzw. `NOPOP_LANG=en` funktioniert weiterhin und gilt, wenn die Einstellung *Automatisch* ist.
+- Die Sprache ändert nur Texte. Erkennung, Wachhalte-Ton und Einstellungen bleiben genau gleich.
+
+## Einstellungen
+
+Die Einstellungen liegen in `%APPDATA%\NoPop\einstellungen.json` (Windows) bzw. `~/.config/NoPop/einstellungen.json` (Linux): an/aus, Minuten, Farbe, Sprache. Ungültige Werte (z. B. nach Handbearbeitung) werden beim Start korrigiert; eine unlesbare Datei bleibt als `einstellungen.json.defekt` erhalten, statt überschrieben zu werden.
+
 ## Deinstallieren
 
 **Einstellungen → Apps → Installierte Apps → NoPop → Deinstallieren.** Entfernt Programm, Autostart,
@@ -97,7 +109,29 @@ das Ploppen tritt aber meist nur bei eingebauten Lautsprechern auf.
 
 ## Selbst bauen
 
-Siehe [englisches README](README.md#build-from-source).
+Voraussetzung: Windows 10/11 und Python 3.12 (64-Bit) von python.org.
+
+```
+python nopop.py                 # direkt starten (nur Standardbibliothek)
+python packaging/build.py       # dist/NoPop-<version>-windows-x64.zip bauen
+iscc /DVersion=x.y.z packaging\nopop.iss   # dist/NoPop-Setup.exe bauen (Inno Setup 6)
+```
+
+`logo.py` erzeugt die Symbole neu (braucht Pillow).
+
+Tests: `python3 tests/sprache_test.py` prüft Spracherkennung, manuelle Wahl und deren Speicherung, dass jeder Text eine deutsche und eine englische Fassung mit gleichen Platzhaltern hat, und die Reparatur ungültiger Einstellungen (läuft auf jedem System, ohne Ton). `tests/linux_test.py` prüft Tonerkennung und Wachhalte-Stream mit PipeWire/PulseAudio; beide laufen bei jeder Version in GitHub Actions. Die übrigen Dateien in `tests/` sind manuelle Prüfungen für Windows.
+
+| Datei | Zweck |
+|---|---|
+| `nopop.py` | App, Fenster (tkinter), Einstellungen, Autostart |
+| `kern.py` | Wachhalte-Logik und unhörbarer Ton |
+| `kern_win.py` / `kern_linux.py` | Tonerkennung und Wiedergabe (Windows-COM / PipeWire-PulseAudio) |
+| `system_linux.py` | Linux-Autostart und nur eine Instanz |
+| `tray.py` | Tray-Symbol über die Windows-API |
+| `texte.py` | Sprachwahl und -erkennung; Texte stehen als Paare `t("Deutsch", "English")` |
+| `packaging/` | Build-Skript, Setup (Inno Setup), ZIP-Installer |
+
+Versionen baut GitHub Actions: `VERSION` erhöhen, Tag `vX.Y.Z` pushen.
 
 ## Code signing policy
 
