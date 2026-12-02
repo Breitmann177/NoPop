@@ -2,7 +2,7 @@
 # NoPop installer for Linux – current user only. Run:  ./install.sh
 set -e
 cd "$(dirname "$0")"
-case "${LANG:-}${LC_ALL:-}" in de*|*de_*) DE=1 ;; *) DE= ;; esac
+case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in de*) DE=1 ;; *) DE= ;; esac   # effective locale
 say() { if [ -n "$DE" ]; then echo "$1"; else echo "$2"; fi; }
 
 # --- what NoPop needs: python3, tkinter, pactl/pacat (PipeWire or PulseAudio)

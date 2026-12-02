@@ -14,6 +14,7 @@ import queue
 import sys
 import threading
 
+import texte
 from kern import Waechter
 from texte import t
 
@@ -33,7 +34,8 @@ DATEI = os.path.join(ORDNER, "einstellungen.json")
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 MAX_MIN = 240
 
-STANDARD = {"an": True, "minuten": 10, "farbe": "silber", "erster_start": True}
+STANDARD = {"an": True, "minuten": 10, "farbe": "silber", "erster_start": True, "sprache": "auto"}
+SPRACHEN = {"auto": ("Automatisch", "Automatic"), "de": ("Deutsch", "Deutsch"), "en": ("English", "English")}
 FARBEN = {"silber": "#d0d0d6", "gruen": "#55d375", "blau": "#4f9cf0",
           "lila": "#a57cf0", "orange": "#f39e43", "rot": "#ea6060"}
 BG, FG, DIM, LINIE, FELD = "#0e0e0f", "#e8e8ea", "#8a8a90", "#26262a", "#18181b"
@@ -63,13 +65,39 @@ class Einstellungen:
         try:
             with open(DATEI, encoding="utf-8") as f:
                 alt = json.load(f)
+            if not isinstance(alt, dict):
+                raise ValueError("no JSON object")
             if "modus" in alt and "an" not in alt:  # ältere Version
                 alt["an"] = alt.pop("modus") != "aus"
             self._d.update({k: v for k, v in alt.items() if k in STANDARD})
-        except Exception:
+        except FileNotFoundError:
             pass
-        if self._d["farbe"] not in FARBEN:
-            self._d["farbe"] = "silber"
+        except (OSError, ValueError):
+            # Unreadable file: keep a copy instead of overwriting it on the next change.
+            try:
+                os.replace(DATEI, DATEI + ".defekt")
+            except OSError:
+                pass
+        self._pruefen()
+
+    def _pruefen(self):
+        """Hand-edited or broken values must not stop the watcher thread."""
+        d = self._d
+        if not isinstance(d["an"], bool):
+            d["an"] = STANDARD["an"]
+        m = d["minuten"]
+        if isinstance(m, bool) or not isinstance(m, (int, float)):
+            try:
+                m = int(str(m).strip())
+            except ValueError:
+                m = STANDARD["minuten"]
+        d["minuten"] = max(1, min(MAX_MIN, int(m)))
+        if d["farbe"] not in FARBEN:
+            d["farbe"] = "silber"
+        if not isinstance(d["erster_start"], bool):
+            d["erster_start"] = False
+        if d["sprache"] not in SPRACHEN:
+            d["sprache"] = "auto"
 
     def get(self, k):
         with self._lock:
@@ -132,8 +160,8 @@ def autostart_an():
 def autostart_setzen(an):
     if an:
         import tempfile
-        pfad = os.path.join(tempfile.gettempdir(), "nopop-aufgabe.xml")
-        with open(pfad, "w", encoding="utf-16") as f:
+        fd, pfad = tempfile.mkstemp(prefix="nopop-aufgabe-", suffix=".xml")   # eindeutig, nur für uns
+        with os.fdopen(fd, "w", encoding="utf-16") as f:
             f.write(_aufgabe_xml())
         try:
             r = _schtasks("/Create", "/TN", AUFGABE, "/XML", pfad, "/F")
@@ -193,6 +221,7 @@ def schon_offen():
 class App:
     def __init__(self):
         self.e = Einstellungen()
+        texte.setzen(self.e.get("sprache"))
         self.q = queue.Queue()
         self.w = Waechter(self.e, ORDNER, bei_aenderung=self.tray_aktualisieren)
         self.tray = Tray(asset(f"tray-aus-{taskleiste()}.ico"), APP, lambda: self.q.put("zeigen"),
@@ -241,10 +270,16 @@ class App:
         if zeigen:
             self.q.put("zeigen")
         # Hauptthread schläft hier, bis jemand das Fenster öffnet oder beendet
+        einst_offen = False
         while True:
             befehl = self.q.get()
-            if befehl == "zeigen" and Fenster(self).laufen():
-                break
+            if befehl == "zeigen":
+                f = Fenster(self, einst_offen)
+                if f.laufen():
+                    break
+                einst_offen = f.neu_aufbauen
+                if f.neu_aufbauen:           # Sprache gewechselt: Fenster mit neuen Texten öffnen
+                    self.q.put("zeigen")
             if befehl == "beenden":
                 break
             gc.collect()
@@ -257,10 +292,11 @@ class App:
 class Fenster:
     """Schlichtes Fenster mit tkinter (wird nur bei Bedarf geladen)."""
 
-    def __init__(self, app):
+    def __init__(self, app, einst_offen=False):
         import tkinter as tk
         self.tk, self.app, self.e, self.w = tk, app, app.e, app.w
         self.beenden_gewuenscht = False
+        self.neu_aufbauen = False
         r = self.root = tk.Tk()
         r.title(APP)
         r.configure(bg=BG)
@@ -311,6 +347,8 @@ class Fenster:
         r.bind("<space>", lambda _: self.umschalten() if r.focus_get() is not self.min_feld else None)
         r.protocol("WM_DELETE_WINDOW", r.destroy)
         self.aktualisieren()
+        if einst_offen:
+            self.einstellungen()
         self._platzieren()
 
     def px(self, n):
@@ -363,6 +401,14 @@ class Fenster:
         self.schalter.pack()
         self.schalter.bind("<Button-1>", lambda _: self._autostart())
         self._schalter_zeichnen()
+
+        # Sprache: Automatisch -> Deutsch -> English (Klick schaltet weiter)
+        rechts = zeile(3, t("Sprache / Language", "Language / Sprache"))
+        self.sprache = tk.Label(rechts, text="", bg=FELD, fg=FG, font=("Segoe UI", 9), cursor="hand2",
+                                padx=self.px(8), pady=self.px(2))
+        self.sprache.pack()
+        self.sprache.bind("<Button-1>", lambda _: self._sprache_wechseln())
+        self._sprache_zeigen()
 
         if not WIN:
             tk.Label(f, text=t("Fenster zu = läuft weiter. Wieder öffnen: App-Menü → NoPop",
@@ -439,6 +485,24 @@ class Fenster:
         except Exception:
             pass
         self._schalter_zeichnen()
+
+    def _sprache_zeigen(self):
+        de, en = SPRACHEN[self.e.get("sprache")]
+        self.sprache.configure(text=t(de, en))
+
+    def _sprache_wechseln(self):
+        reihe = list(SPRACHEN)
+        neu = reihe[(reihe.index(self.e.get("sprache")) + 1) % len(reihe)]
+        self.e.set("sprache", neu)
+        vorher = texte.DEUTSCH
+        texte.setzen(neu)
+        self.app.tray_aktualisieren()
+        if texte.DEUTSCH == vorher:
+            self._sprache_zeigen()       # gleiche Sprache (z. B. Automatisch = Deutsch): nichts neu bauen
+            return
+        self._minuten()
+        self.neu_aufbauen = True
+        self.root.destroy()              # App.run öffnet das Fenster sofort mit den neuen Texten
 
     # ---------- Knopf + Status ----------
     def umschalten(self):

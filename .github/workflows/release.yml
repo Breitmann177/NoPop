@@ -42,6 +42,7 @@ jobs:
           pactl load-module module-null-sink sink_name=test
           pactl set-default-sink test
           python3 tests/linux_test.py
+          python3 tests/sprache_test.py
       - name: Build tar.gz
         run: |
           mkdir -p pkg/NoPop/assets
